@@ -186,16 +186,45 @@ static void filterByType() {
 }
 
 static void sortPropertiesByPrice() {
-    Database::getInstance()->getProperties().sortBy([](shared_ptr<Property> p) { return p->getPrice(); });
-    cout << "Отсортировано по цене.\n";
+    auto properties = Database::getInstance()->getProperties().getAll();
+
+    sort(properties.begin(), properties.end(),
+        [](shared_ptr<Property> a, shared_ptr<Property> b) {
+            return a->getPrice() < b->getPrice();
+        });
+
+    cout << "Сортировка по цене:\n";
+    printPropertyHeader();
+
+    for (auto& p : properties) {
+        p->printInfo();
+    }
+
+    Utils::printLine('-', LINE_PROPS);
 }
 
 static void sortPropertiesByRooms() {
-    Database::getInstance()->getProperties().sortBy([](shared_ptr<Property> p) {
-        auto a = dynamic_pointer_cast<Apartment>(p);
-        return a ? a->getRooms() : 0;
+    auto properties = Database::getInstance()->getProperties().getAll();
+
+    sort(properties.begin(), properties.end(),
+        [](shared_ptr<Property> a, shared_ptr<Property> b) {
+            auto aptA = dynamic_pointer_cast<Apartment>(a);
+            auto aptB = dynamic_pointer_cast<Apartment>(b);
+
+            int roomsA = aptA ? aptA->getRooms() : 0;
+            int roomsB = aptB ? aptB->getRooms() : 0;
+
+            return roomsA < roomsB;
         });
-    cout << "Отсортировано по комнатам.\n";
+
+    cout << "Сортировка по количеству комнат:\n";
+    printPropertyHeader();
+
+    for (auto& p : properties) {
+        p->printInfo();
+    }
+
+    Utils::printLine('-', LINE_PROPS);
 }
 
 static void editProperty(int requesterId, bool isAdmin) {
@@ -233,7 +262,7 @@ static void editClient() {
     string phone = c->getPhone();
     if (Utils::readOptionalValidated("Новый телефон 37529XXXXXXX (Enter — не менять): ", phone, Utils::isValidPhone, "Телефон: ровно 12 цифр, начинается с 375.")) c->setPhone(phone);
     string pass = c->getPassport();
-    if (Utils::readOptionalValidated("Новый паспорт ВМХХХХХХХХ (Enter — не менять): ", pass, Utils::isValidPassport, "Паспорт: 2 буквы и 7 цифр, например MP1234567.")) c->setPassport(Utils::toUpper(pass));
+    if (Utils::readOptionalValidated("Новый паспорт ВМХХХХХХХ (Enter — не менять): ", pass, Utils::isValidPassport, "Паспорт: 2 буквы и 7 цифр, например MP1234567.")) c->setPassport(Utils::toUpper(pass));
     cout << "Клиент обновлён.\n";
 }
 
@@ -317,41 +346,97 @@ static void createDeal() {
     cout << "Сделка #" << dealId << " оформлена.\n";
 }
 
+
 static void reportDeals() {
     string d1 = Utils::getLine("Дата с ДД.ММ.ГГГГ: ");
     string d2 = Utils::getLine("Дата по ДД.ММ.ГГГГ: ");
+
     int k1, k2;
+
     if (!Utils::parseDate(d1, k1) || !Utils::parseDate(d2, k2) || k1 > k2) {
-        cout << "Неверный диапазон.\n"; return;
+        cout << "Неверный диапазон.\n";
+        return;
     }
 
     ofstream out("report.txt");
-    if (!out.is_open()) { cout << "Не удалось создать report.txt\n"; return; }
-    out << "ID;Дата;Сумма_$;Налог_$\n";
 
-    double total = 0, taxSum = 0;
+    if (!out.is_open()) {
+        cout << "Не удалось создать report.txt\n";
+        return;
+    }
+
+    const int width = 90;
+
+    auto printHeader = [](ostream& os) {
+        os << left
+            << setw(7) << "ID"
+            << setw(15) << "Дата"
+            << setw(17) << "Сумма, $"
+            << setw(17) << "Налог, $"
+            << "Адрес\n";
+        os << string(90, '-') << "\n";
+        };
+
+    double total = 0;
+    double taxSum = 0;
     int count = 0;
 
-    cout << left << setw(5) << "ID" << setw(14) << "Дата" << setw(15) << "Сумма, $" << setw(15) << "Налог, $" << "Адрес" << endl;
-    Utils::printLine('-', LINE_PROPS);
+    cout << "\nОТЧЁТ ПО СДЕЛКАМ\n";
+    cout << "Период: " << d1 << " - " << d2 << "\n\n";
+
+    out << "ОТЧЁТ ПО СДЕЛКАМ\n";
+    out << "Период: " << d1 << " - " << d2 << "\n\n";
+
+    printHeader(cout);
+    printHeader(out);
 
     for (auto& d : Database::getInstance()->getDeals().getAll()) {
         int k;
+
         if (!Utils::parseDate(d->getDate(), k)) continue;
         if (k < k1 || k > k2) continue;
-        double t = d->getProperty()->calculateTax();
+
+        double tax = d->getProperty()->calculateTax();
+
         total += d->getTotalPrice();
-        taxSum += t;
+        taxSum += tax;
         count++;
-        cout << left << setw(5) << d->getId() << setw(14) << d->getDate() << setw(15) << fixed << setprecision(0) << d->getTotalPrice() << setw(15) << t << d->getProperty()->getAddress() << "\n";
-        out << d->getId() << ";" << d->getDate() << ";" << d->getTotalPrice() << ";" << t << "\n";
+
+        cout << fixed << setprecision(2) << left
+            << setw(7) << d->getId()
+            << setw(15) << d->getDate()
+            << setw(17) << d->getTotalPrice()
+            << setw(17) << tax
+            << d->getProperty()->getAddress() << "\n";
+
+        out << fixed << setprecision(2) << left
+            << setw(7) << d->getId()
+            << setw(15) << d->getDate()
+            << setw(17) << d->getTotalPrice()
+            << setw(17) << tax
+            << d->getProperty()->getAddress() << "\n";
     }
-    Utils::printLine('-', LINE_PROPS);
-    cout << "Сделок: " << count << " | Сумма: " << total << " $ | Налог: " << taxSum << " $\n";
-    out << "ИТОГО;" << count << ";" << total << ";" << taxSum << "\n";
+
+    cout << string(width, '-') << "\n";
+    out << string(width, '-') << "\n";
+
+    cout << "\nИТОГИ ОТЧЁТА\n";
+    cout << "Количество сделок: " << count << "\n";
+    cout << fixed << setprecision(2);
+    cout << "Общая сумма сделок: " << total << " $\n";
+    cout << "Общий налог: " << taxSum << " $\n";
+
+    out << "\nИТОГИ ОТЧЁТА\n";
+    out << "Количество сделок: " << count << "\n";
+    out << fixed << setprecision(2);
+    out << "Общая сумма сделок: " << total << " $\n";
+    out << "Общий налог: " << taxSum << " $\n";
+
     out.close();
-    cout << "Отчёт сохранён в report.txt\n";
+
+    cout << "\nОтчёт сохранён в report.txt\n";
 }
+
 
 static void showPopularDistrict() {
     map<string, int> districtCounts;
@@ -378,10 +463,10 @@ static void showPopularDistrict() {
         }
     }
 
-    cout << "========================================\n";
+    cout << "----------------------------------------\n";
     cout << " Самый популярный район: " << popularDistrict << "\n";
     cout << " Количество сделок: " << maxCount << "\n";
-    cout << "========================================\n";
+    cout << "----------------------------------------\n";
 }
 
 static int readChoice() {
@@ -390,9 +475,22 @@ static int readChoice() {
     return Utils::tryParseInt(s, v) ? v : -1;
 }
 
+static string normalizeLogin(string login) {
+    transform(login.begin(), login.end(), login.begin(),
+        [](unsigned char c) {
+            return static_cast<char>(tolower(c));
+        });
+    return login;
+}
+
 static shared_ptr<Client> findByLogin(const string& login) {
-    for (auto& c : Database::getInstance()->getClients().getAll())
-        if (c->getLogin() == login) return c;
+    string normalizedLogin = normalizeLogin(login);
+
+    for (auto& c : Database::getInstance()->getClients().getAll()) {
+        if (normalizeLogin(c->getLogin()) == normalizedLogin)
+            return c;
+    }
+
     return nullptr;
 }
 
@@ -420,7 +518,7 @@ static shared_ptr<Client> registerNew(const string& role) {
     string pass = Utils::getLine("Придумайте пароль: ");
     string name = Utils::getLine("ФИО: ");
     string phone = Utils::getValidated("Телефон (формат 37529XXXXXXX): ", Utils::isValidPhone, "Телефон: ровно 12 цифр, начинается с 375.");
-    string passport = Utils::toUpper(Utils::getValidated("Паспорт (формат ВМХХХХХХХХ): ", Utils::isValidPassport, "Паспорт: 2 буквы и 7 цифр, например MP1234567."));
+    string passport = Utils::toUpper(Utils::getValidated("Паспорт (формат ВМХХХХХХХ): ", Utils::isValidPassport, "Паспорт: 2 буквы и 7 цифр, например MP1234567."));
 
     string hash = Security::hashPassword(pass);
     int id = Database::getInstance()->getNextClientId();

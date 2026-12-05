@@ -50,5 +50,8 @@
   </ItemGroup>
   <ItemGroup>
     <Text Include="clients.txt" />
+    <Text Include="deals.txt" />
+    <Text Include="report.txt" />
+    <Text Include="properties.txt" />
   </ItemGroup>
 </Project>

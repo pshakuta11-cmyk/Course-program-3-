@@ -139,6 +139,9 @@
   </ItemGroup>
   <ItemGroup>
     <Text Include="clients.txt" />
+    <Text Include="deals.txt" />
+    <Text Include="properties.txt" />
+    <Text Include="report.txt" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
